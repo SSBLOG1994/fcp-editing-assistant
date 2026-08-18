@@ -1,0 +1,34 @@
+# 動画素材・音声(巨大なのでコミットしない)
+learn/*
+!learn/README.md
+work/*
+!work/README.md
+*.mov
+*.mp4
+*.m4v
+*.mp3
+*.wav
+*.m4a
+*.aac
+
+# 生成物(samples配下の検証用は残す)
+*.fcpxml
+!samples/*.fcpxml
+frames/
+*.jpg
+!docs/**/*.jpg
+
+# 個人の編集プロジェクト
+draft_info.json
+draft_*.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.python-version
+
+# macOS
+.DS_Store
+._*

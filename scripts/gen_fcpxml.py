@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""話者ラベル付き文字起こしJSONから、話者別カラーのテロップFCPXMLを生成する。
+
+入力JSON (中間表現):
+    [{"start": 1.23, "end": 4.56, "speaker": "A", "text": "..."}, ...]
+
+使い方:
+    python3 scripts/gen_fcpxml.py input.json -o out.fcpxml
+"""
+
+import argparse
+import json
+import shutil
+import subprocess
+import xml.etree.ElementTree as ET
+from fractions import Fraction
+from pathlib import Path
+
+# 実FCP書き出しから確認したリテラル値。先頭の "..." は省略ではなくFCPの表記そのもの
+TEXT_EFFECT_UID = (
+    ".../Titles.localized/Basic Text.localized/Text.localized/Text.moti"
+)
+
+# 話者IDと見た目のマッピング。fontColorはRGBA 0〜1のスペース区切り(0-255ではない)
+# 単一ミックス音声のSPEAKER_00は実行ごとに番号が入れ替わるため、ここで実名に寄せる
+SPEAKER_STYLES = {
+    "A": {"color": "1 0.85 0.2 1", "name": "話者A"},      # 黄
+    "B": {"color": "0.35 0.8 1 1", "name": "話者B"},      # 水色
+    "C": {"color": "0.6 1 0.6 1", "name": "話者C"},       # 黄緑
+}
+DEFAULT_STYLE = {"color": "1 1 1 1", "name": "不明"}
+
+FONT = "Hiragino Sans"  # 未インストールのフォントを指定するとFCPが黙って差し替える
+FONT_SIZE = "72"
+
+
+def to_time(seconds: float, fps: int) -> str:
+    """秒をFCPXMLの有理数表記に変換する。フレーム境界に丸める"""
+    frames = round(seconds * fps)
+    return f"{frames}/{fps}s"
+
+
+def build(
+    segments: list[dict], fps: int, width: int, height: int, version: str
+) -> ET.Element:
+    total = max((s["end"] for s in segments), default=0)
+    # 末尾に余白を1秒足す
+    seq_dur = to_time(total + 1, fps)
+    # frameDurationは 1/fps 秒。100/3000s のような表記にする
+    frame_dur = Fraction(100, 100 * fps)
+
+    fcpxml = ET.Element("fcpxml", version=version)
+    resources = ET.SubElement(fcpxml, "resources")
+    ET.SubElement(
+        resources, "format",
+        id="r1", name=f"FFVideoFormat{height}p{fps}",
+        frameDuration=f"{frame_dur.numerator}/{frame_dur.denominator}s",
+        width=str(width), height=str(height),
+        colorSpace="1-1-1 (Rec. 709)",
+    )
+    ET.SubElement(resources, "effect", id="r2", name="Text", uid=TEXT_EFFECT_UID)
+
+    library = ET.SubElement(fcpxml, "library")
+    event = ET.SubElement(library, "event", name="Telop")
+    project = ET.SubElement(event, "project", name="SpeakerColors")
+    sequence = ET.SubElement(
+        project, "sequence",
+        format="r1", duration=seq_dur, tcStart="0s", tcFormat="NDF",
+        audioLayout="stereo", audioRate="48k",
+    )
+    spine = ET.SubElement(sequence, "spine")
+    # gapにアンカーする。アンカー要素のoffsetは親のローカル時間座標なので、
+    # start="0s" のgapにぶら下げれば秒数をそのまま使える
+    gap = ET.SubElement(
+        spine, "gap", name="Gap", offset="0s", start="0s", duration=seq_dur
+    )
+
+    for i, seg in enumerate(segments):
+        speaker = seg.get("speaker", "?")
+        style = SPEAKER_STYLES.get(speaker, DEFAULT_STYLE)
+        text = seg["text"].strip()
+        if not text:
+            continue
+
+        style_id = f"ts{i}"
+        title = ET.SubElement(
+            gap, "title",
+            ref="r2", lane="1",
+            offset=to_time(seg["start"], fps),
+            duration=to_time(seg["end"] - seg["start"], fps),
+            name=f"{speaker}: {text[:20]}",
+            start="0s",
+            # サブロールを分けるとFCP側で話者別に一括表示ON/OFFができる
+            role=f"Titles.{style['name']}",
+        )
+        text_el = ET.SubElement(title, "text")
+        ET.SubElement(text_el, "text-style", ref=style_id).text = text
+
+        style_def = ET.SubElement(title, "text-style-def", id=style_id)
+        ET.SubElement(
+            style_def, "text-style",
+            font=FONT, fontSize=FONT_SIZE, bold="1",
+            fontColor=style["color"],
+            strokeColor="0 0 0 1", strokeWidth="6",
+            alignment="center",
+        )
+
+    return fcpxml
+
+
+def validate(target: Path, version: str) -> bool:
+    """生成したFCPXMLをApple公式DTDで検証する。
+
+    xmllintは日本語などを含む絶対パスのDTDを解決できないため、
+    プロジェクトルートに移動して相対パスで渡す。
+    利用者が xmllint を直接叩かなくて済むよう、生成時に自動で走らせる。
+    """
+    if not shutil.which("xmllint"):
+        print("ℹ️  xmllint が無いため検証をスキップしました")
+        return True
+
+    root_dir = Path(__file__).resolve().parent.parent
+    dtd = root_dir / "samples" / f"v{version.replace('.', '')}.dtd"
+    if not dtd.exists():
+        print(f"ℹ️  DTDが見つからないため検証をスキップしました ({dtd.name})")
+        return True
+
+    r = subprocess.run(
+        ["xmllint", "--noout", "--dtdvalid",
+         str(dtd.relative_to(root_dir)), str(target.resolve())],
+        capture_output=True, text=True, cwd=root_dir,
+    )
+    if r.returncode == 0:
+        print(f"✅ DTD {version} で検証を通過しました")
+        return True
+    print(f"❌ DTD検証に失敗しました\n{r.stderr}")
+    return False
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("input", type=Path, help="文字起こしJSON")
+    p.add_argument("-o", "--output", type=Path, default=Path("out.fcpxml"))
+    p.add_argument("--fps", type=int, default=30)
+    # 1.13(FCP 11系)と1.14(FCP 12系)でtitle/text関連の定義は同一
+    p.add_argument("--fcpxml-version", default="1.13", choices=["1.13", "1.14"])
+    p.add_argument("--width", type=int, default=1920)
+    p.add_argument("--height", type=int, default=1080)
+    p.add_argument("--no-validate", action="store_true", help="DTD検証をしない")
+    args = p.parse_args()
+
+    segments = json.loads(args.input.read_text(encoding="utf-8"))
+    root = build(segments, args.fps, args.width, args.height, args.fcpxml_version)
+    ET.indent(root, space="    ")
+
+    body = ET.tostring(root, encoding="unicode")
+    args.output.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n' + body,
+        encoding="utf-8",
+    )
+    print(f"{args.output} に {len(segments)} 件のテロップを書き出しました")
+
+    if not args.no_validate:
+        validate(args.output, args.fcpxml_version)
+
+
+if __name__ == "__main__":
+    main()

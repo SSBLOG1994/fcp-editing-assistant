@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE fcpxml>
+<fcpxml version="1.13">
+    <resources>
+        <format id="r1" name="FFVideoFormat1080p30" frameDuration="100/3000s" width="1920" height="1080" colorSpace="1-1-1 (Rec. 709)"/>
+        <effect id="r2" name="Text" uid=".../Titles.localized/Basic Text.localized/Text.localized/Text.moti"/>
+    </resources>
+    <library>
+        <event name="Telop">
+            <project name="SpeakerColors">
+                <sequence format="r1" duration="600/30s" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">
+                    <spine>
+                        <gap name="Gap" offset="0s" start="0s" duration="600/30s">
+                            <title ref="r2" lane="1" offset="0/30s" duration="90/30s" name="A: おはようございます" start="0s">
+                                <param name="Position" key="9999/10003/13260/3296672360/1/100/101" value="0 -420"/>
+                                <param name="Alignment" key="9999/10003/13260/3296672360/2/354/3296667315/401" value="1 (Center)"/>
+                                <text>
+                                    <text-style ref="tsA">おはようございます</text-style>
+                                </text>
+                                <text-style-def id="tsA">
+                                    <text-style font="Hiragino Sans" fontSize="72" fontFace="W6" fontColor="1 0.85 0.2 1" strokeColor="0 0 0 1" strokeWidth="6" alignment="center"/>
+                                </text-style-def>
+                            </title>
+                            <title ref="r2" lane="1" offset="90/30s" duration="120/30s" name="B: よろしくお願いします" start="0s">
+                                <param name="Position" key="9999/10003/13260/3296672360/1/100/101" value="0 -420"/>
+                                <param name="Alignment" key="9999/10003/13260/3296672360/2/354/3296667315/401" value="1 (Center)"/>
+                                <text>
+                                    <text-style ref="tsB">よろしくお願いします</text-style>
+                                </text>
+                                <text-style-def id="tsB">
+                                    <text-style font="Hiragino Sans" fontSize="72" fontFace="W6" fontColor="0.35 0.8 1 1" strokeColor="0 0 0 1" strokeWidth="6" alignment="center"/>
+                                </text-style-def>
+                            </title>
+                        </gap>
+                    </spine>
+                </sequence>
+            </project>
+        </event>
+    </library>
+</fcpxml>
