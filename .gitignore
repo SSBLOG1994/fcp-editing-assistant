@@ -32,3 +32,6 @@ venv/
 # macOS
 .DS_Store
 ._*
+
+# プロファイルの選択状態(ローカル固有)
+profiles/.active

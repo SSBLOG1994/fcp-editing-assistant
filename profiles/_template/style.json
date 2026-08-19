@@ -1,0 +1,16 @@
+{
+  "_説明": "gen_fcpxml.py が読む機械可読スタイル。learn-style が style-metrics.md と一緒に更新する。md は人間が読む用、この JSON は生成器が使う用",
+  "font": "Hiragino Sans",
+  "font_size": 72,
+  "bold": true,
+  "stroke_color": "0 0 0 1",
+  "stroke_width": 6,
+  "alignment": "center",
+  "telop_policy": "全発話",
+  "speakers": {
+    "A": {"color": "1 0.85 0.2 1", "name": "話者A"},
+    "B": {"color": "0.35 0.8 1 1", "name": "話者B"},
+    "C": {"color": "0.6 1 0.6 1", "name": "話者C"}
+  },
+  "default_speaker": {"color": "1 1 1 1", "name": "不明"}
+}

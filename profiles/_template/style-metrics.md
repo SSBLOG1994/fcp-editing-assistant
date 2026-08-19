@@ -35,6 +35,7 @@ python3 scripts/analyze_style.py ~/Movies/CapCut/User\ Data/Projects/com.lvedito
 - 表示位置:
 - 表示時間の目安:
 - 1画面あたりの文字数:
+- 粒度(全発話に入れる / 要約して入れる):
 
 ## 音まわり
 
