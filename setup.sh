@@ -87,6 +87,35 @@ else
     echo "  スキップしました(あとで docs/セットアップ.md を見て入れられます)"
 fi
 
+# --- 映像解析(Gemini) -------------------------------------------------------
+echo ""
+echo "▶ 映像解析ツールを入れますか?"
+echo "  長い動画を漏れなく見るために Gemini を使います。"
+echo "  1時間の動画で十数円ほどかかります(要APIキー)。"
+echo ""
+read -r -p "  入れる場合は y [y/N]: " vision
+
+if [ "${vision:-n}" = "y" ] || [ "${vision:-n}" = "Y" ]; then
+    python3 -m pip install --quiet google-genai \
+        && echo "  ✅ 入りました" \
+        || echo "  ⚠️  失敗しました"
+    if [ -z "${GEMINI_API_KEY:-}" ]; then
+        echo ""
+        echo "  APIキーの設定がまだです。以下を行ってください:"
+        echo ""
+        echo "    1. https://aistudio.google.com/apikey でキーを取得"
+        echo "    2. 課金設定を有効にする(無料枠だと素材が学習に使われます)"
+        echo "    3. 次の行を ~/.zshrc に追記して、ターミナルを開き直す"
+        echo ""
+        echo "       export GEMINI_API_KEY=\"取得したキー\""
+        echo ""
+    else
+        echo "  ✅ GEMINI_API_KEY は設定済みです"
+    fi
+else
+    echo "  スキップしました"
+fi
+
 # --- 動作確認 ---------------------------------------------------------------
 echo ""
 echo "▶ 動作を確認しています..."

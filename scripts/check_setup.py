@@ -5,6 +5,7 @@
 """
 
 import importlib.util
+import os
 import platform
 import shutil
 import subprocess
@@ -55,6 +56,15 @@ def main() -> None:
     whisper = cmd_exists("whisper-cli") or module_exists("mlx_whisper")
     check("mlx-qwen3-asr", asr, "推奨", 'pip install "mlx-qwen3-asr[aligner]"')
     check("whisper系(代替)", whisper, "任意", "brew install whisper-cpp")
+
+    print("\n=== 映像解析(長尺を漏れなく見る) ===")
+    genai_ok = module_exists("google.genai")
+    api_key = bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
+    check("google-genai", genai_ok, "推奨", "pip install google-genai")
+    check("GEMINI_API_KEY", api_key, "推奨",
+          'export GEMINI_API_KEY="..." → https://aistudio.google.com/apikey')
+    if api_key:
+        print("       ※ 無料枠だと素材がモデル学習に使われます。課金設定の確認を")
 
     print("\n=== 出力先 ===")
     fcp = app_exists("Final Cut Pro")
