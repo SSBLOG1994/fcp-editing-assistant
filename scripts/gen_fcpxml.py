@@ -12,26 +12,74 @@ import argparse
 import json
 import shutil
 import subprocess
+import sys
 import xml.etree.ElementTree as ET
 from fractions import Fraction
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
 
 # 実FCP書き出しから確認したリテラル値。先頭の "..." は省略ではなくFCPの表記そのもの
 TEXT_EFFECT_UID = (
     ".../Titles.localized/Basic Text.localized/Text.localized/Text.moti"
 )
 
-# 話者IDと見た目のマッピング。fontColorはRGBA 0〜1のスペース区切り(0-255ではない)
-# 単一ミックス音声のSPEAKER_00は実行ごとに番号が入れ替わるため、ここで実名に寄せる
-SPEAKER_STYLES = {
-    "A": {"color": "1 0.85 0.2 1", "name": "話者A"},      # 黄
-    "B": {"color": "0.35 0.8 1 1", "name": "話者B"},      # 水色
-    "C": {"color": "0.6 1 0.6 1", "name": "話者C"},       # 黄緑
-}
-DEFAULT_STYLE = {"color": "1 1 1 1", "name": "不明"}
+# 未登録の話者に自動で割り当てる色。視認性と区別しやすさで選んだ順
+SPEAKER_PALETTE = [
+    "1 0.85 0.2 1",    # 黄
+    "0.35 0.8 1 1",    # 水色
+    "0.6 1 0.6 1",     # 黄緑
+    "1 0.65 0.85 1",   # ピンク
+    "1 0.7 0.35 1",    # オレンジ
+    "0.8 0.75 1 1",    # 藤色
+]
 
-FONT = "Hiragino Sans"  # 未インストールのフォントを指定するとFCPが黙って差し替える
-FONT_SIZE = "72"
+# プロファイル未登録時の既定値。学習済みスタイルは profiles/<名前>/style.json が持ち、
+# ここは「控えめな側に倒した汎用値」に留める
+DEFAULT_STYLE_CONFIG = {
+    "font": "Hiragino Sans",  # 未インストールのフォントを指定するとFCPが黙って差し替える
+    "font_size": 72,
+    "bold": True,
+    "stroke_color": "0 0 0 1",
+    "stroke_width": 6,
+    "alignment": "center",
+    # fontColorはRGBA 0〜1のスペース区切り(0-255ではない)
+    # 単一ミックス音声のSPEAKER_00は実行ごとに番号が入れ替わるため、実名に寄せてから使う
+    "speakers": {
+        "A": {"color": "1 0.85 0.2 1", "name": "話者A"},   # 黄
+        "B": {"color": "0.35 0.8 1 1", "name": "話者B"},   # 水色
+        "C": {"color": "0.6 1 0.6 1", "name": "話者C"},    # 黄緑
+    },
+    "default_speaker": {"color": "1 1 1 1", "name": "不明"},
+}
+
+
+def load_style(profile: str | None) -> tuple[dict, str]:
+    """スタイル設定を読む。優先順: --profile 指定 > 選択中プロファイル > 既定値。
+
+    learn-style で学習した内容を生成物に反映する要の部分。
+    どこから読んだかを必ず返し、呼び出し側で利用者に明示する。
+    """
+    name = profile
+    if name is None:
+        active = ROOT / "profiles" / ".active"
+        if active.exists():
+            name = active.read_text(encoding="utf-8").strip() or None
+
+    if name:
+        path = ROOT / "profiles" / name / "style.json"
+        if not path.exists():
+            sys.exit(
+                f"プロファイル '{name}' に style.json がありません: {path}\n"
+                "  python3 scripts/profile.py list  で状態を確認してください"
+            )
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as e:
+            sys.exit(f"style.json の形式が不正です ({path}): {e}")
+        cfg = {**DEFAULT_STYLE_CONFIG, **loaded}
+        return cfg, f"プロファイル '{name}'"
+    return dict(DEFAULT_STYLE_CONFIG), "既定値(プロファイル未選択)"
 
 
 def to_time(seconds: float, fps: int) -> str:
@@ -41,7 +89,8 @@ def to_time(seconds: float, fps: int) -> str:
 
 
 def build(
-    segments: list[dict], fps: int, width: int, height: int, version: str
+    segments: list[dict], fps: int, width: int, height: int, version: str,
+    style: dict,
 ) -> ET.Element:
     total = max((s["end"] for s in segments), default=0)
     # 末尾に余白を1秒足す
@@ -75,9 +124,28 @@ def build(
         spine, "gap", name="Gap", offset="0s", start="0s", duration=seq_dur
     )
 
+    # style.json に登録の無い話者にはパレットから順に色を割り当てる。
+    # transcribe.py は任意の話者名(実名など)を付けられるため、
+    # 固定キー(A/B/C)だけだと全員が既定色になってしまう
+    assigned: dict[str, dict] = {}
+    palette_idx = 0
+
+    def resolve_speaker(name: str) -> dict:
+        nonlocal palette_idx
+        if name in style["speakers"]:
+            return style["speakers"][name]
+        if name in assigned:
+            return assigned[name]
+        if name in ("?", ""):
+            return style["default_speaker"]
+        color = SPEAKER_PALETTE[palette_idx % len(SPEAKER_PALETTE)]
+        palette_idx += 1
+        assigned[name] = {"color": color, "name": name}
+        return assigned[name]
+
     for i, seg in enumerate(segments):
         speaker = seg.get("speaker", "?")
-        style = SPEAKER_STYLES.get(speaker, DEFAULT_STYLE)
+        spk = resolve_speaker(speaker)
         text = seg["text"].strip()
         if not text:
             continue
@@ -91,19 +159,23 @@ def build(
             name=f"{speaker}: {text[:20]}",
             start="0s",
             # サブロールを分けるとFCP側で話者別に一括表示ON/OFFができる
-            role=f"Titles.{style['name']}",
+            role=f"Titles.{spk['name']}",
         )
         text_el = ET.SubElement(title, "text")
         ET.SubElement(text_el, "text-style", ref=style_id).text = text
 
         style_def = ET.SubElement(title, "text-style-def", id=style_id)
-        ET.SubElement(
-            style_def, "text-style",
-            font=FONT, fontSize=FONT_SIZE, bold="1",
-            fontColor=style["color"],
-            strokeColor="0 0 0 1", strokeWidth="6",
-            alignment="center",
-        )
+        attrs = {
+            "font": style["font"],
+            "fontSize": str(style["font_size"]),
+            "fontColor": spk["color"],
+            "strokeColor": style["stroke_color"],
+            "strokeWidth": str(style["stroke_width"]),
+            "alignment": style["alignment"],
+        }
+        if style.get("bold"):
+            attrs["bold"] = "1"
+        ET.SubElement(style_def, "text-style", **attrs)
 
     return fcpxml
 
@@ -147,10 +219,21 @@ def main() -> None:
     p.add_argument("--width", type=int, default=1920)
     p.add_argument("--height", type=int, default=1080)
     p.add_argument("--no-validate", action="store_true", help="DTD検証をしない")
+    p.add_argument("--profile", help="使うプロファイル名(省略時は選択中→既定値の順)")
     args = p.parse_args()
 
+    style, source = load_style(args.profile)
+    print(f"スタイル: {source}")
+
     segments = json.loads(args.input.read_text(encoding="utf-8"))
-    root = build(segments, args.fps, args.width, args.height, args.fcpxml_version)
+    known = set(style["speakers"])
+    unknown = sorted({s.get("speaker", "?") for s in segments} - known - {"?", ""})
+    if unknown:
+        print(
+            f"ℹ️  style.json に未登録の話者に色を自動割り当てしました: {', '.join(unknown)}\n"
+            "   色を固定したい場合は style.json の speakers に追記してください"
+        )
+    root = build(segments, args.fps, args.width, args.height, args.fcpxml_version, style)
     ET.indent(root, space="    ")
 
     body = ET.tostring(root, encoding="unicode")

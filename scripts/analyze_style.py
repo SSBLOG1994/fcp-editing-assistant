@@ -183,10 +183,7 @@ def analyze(paths: list[Path]) -> dict:
                 gaps.append(dur)
 
             elif tag == "transition":
-                name = el.get("name") or "(無名)"
-                transitions[name] += 1
-                if dur:
-                    transitions[f"{name} [{dur:.2f}秒]"] += 0  # 尺は別集計せず名前に含めない
+                transitions[el.get("name") or "(無名)"] += 1
 
             elif tag == "effect":
                 effects[el.get("name") or "(無名)"] += 1
@@ -312,7 +309,7 @@ def render(data: dict) -> str:
         "",
         top_lines(data["transitions"], n=10),
         "",
-        "## 使用エフェクト",
+        "## 使われたエフェクトの種類(定義ベース。使用回数ではない)",
         "",
         top_lines(data["effects"], n=10),
         "",

@@ -114,6 +114,11 @@ def main() -> None:
             t += args.every
 
     if not times:
+        if args.scenes:
+            sys.exit(
+                "シーンの切り替わりが見つかりませんでした。"
+                f"閾値を下げて感度を上げられます(現在 {args.threshold}): --threshold 0.1"
+            )
         sys.exit("--at / --scenes / --every のいずれかを指定してください")
 
     times = sorted({round(t, 2) for t in times if t >= 0})

@@ -19,9 +19,14 @@ echo " 動画編集アシスタント セットアップ"
 echo "============================================"
 echo ""
 
-# --- macOS の確認 -----------------------------------------------------------
+# --- macOS / Apple Silicon の確認 -------------------------------------------
 if [ "$(uname)" != "Darwin" ]; then
     echo "❌ このツールは macOS 専用です(Final Cut Pro を使うため)"
+    exit 1
+fi
+if [ "$(uname -m)" != "arm64" ]; then
+    echo "❌ このツールは Apple Silicon (M1以降) 専用です"
+    echo "   文字起こしエンジンが Apple Silicon の機械学習機構を使うためです"
     exit 1
 fi
 
@@ -72,16 +77,13 @@ echo ""
 read -r -p "  入れる場合は y、あとで入れる場合は n [y/N]: " answer
 
 if [ "${answer:-n}" = "y" ] || [ "${answer:-n}" = "Y" ]; then
-    if [ "$(uname -m)" = "arm64" ]; then
-        echo "  Apple Silicon 向けの mlx-qwen3-asr を入れます..."
-        python3 -m pip install --quiet "mlx-qwen3-asr[aligner]" \
-            && echo "  ✅ 入りました" \
-            || echo "  ⚠️  失敗しました。docs/セットアップ.md を参照してください"
+    echo "  mlx-qwen3-asr を入れます..."
+    if python3 -m pip install --quiet "mlx-qwen3-asr[aligner]"; then
+        echo "  ✅ 入りました"
     else
-        echo "  Intel Mac のため whisper-cpp を入れます..."
-        brew install whisper-cpp \
-            && echo "  ✅ 入りました" \
-            || echo "  ⚠️  失敗しました"
+        echo "  ⚠️  失敗しました。Homebrew管理のPythonでは直接インストールできません。"
+        echo "     仮想環境を作ってから再実行してください:"
+        echo "       python3 -m venv .venv && source .venv/bin/activate && bash setup.sh"
     fi
 else
     echo "  スキップしました(あとで docs/セットアップ.md を見て入れられます)"
@@ -96,9 +98,13 @@ echo ""
 read -r -p "  入れる場合は y [y/N]: " vision
 
 if [ "${vision:-n}" = "y" ] || [ "${vision:-n}" = "Y" ]; then
-    python3 -m pip install --quiet google-genai \
-        && echo "  ✅ 入りました" \
-        || echo "  ⚠️  失敗しました"
+    if python3 -m pip install --quiet google-genai; then
+        echo "  ✅ 入りました"
+    else
+        echo "  ⚠️  失敗しました。Homebrew管理のPythonでは直接インストールできません。"
+        echo "     仮想環境を作ってから再実行してください:"
+        echo "       python3 -m venv .venv && source .venv/bin/activate && bash setup.sh"
+    fi
     if [ -z "${GEMINI_API_KEY:-}" ]; then
         echo ""
         echo "  APIキーの設定がまだです。以下を行ってください:"

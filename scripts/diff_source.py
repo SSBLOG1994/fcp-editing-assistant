@@ -73,14 +73,26 @@ def from_fcpxml(path: Path) -> dict:
             "spans": [],
         }
 
-    for clip in root.iter("asset-clip"):
-        ref = clip.get("ref")
-        if ref not in assets:
-            continue
-        start = parse_time(clip.get("start")) or 0.0
-        dur = parse_time(clip.get("duration"))
-        if dur:
-            assets[ref]["spans"].append((start, start + dur))
+    # asset-clip のほか、素材を直接参照する video / audio 要素も使用区間として数える
+    for tag in ("asset-clip", "video", "audio"):
+        for clip in root.iter(tag):
+            ref = clip.get("ref")
+            if ref not in assets:
+                continue
+            start = parse_time(clip.get("start")) or 0.0
+            dur = parse_time(clip.get("duration"))
+            if dur:
+                assets[ref]["spans"].append((start, start + dur))
+
+    # マルチカムはアングル内の素材使用と、タイムライン上で選ばれた範囲が別物なので
+    # 正確な採用区間を出せない。黙って間違った結果を出すより、明示して止まる方が安全
+    mc = sum(1 for _ in root.iter("mc-clip"))
+    if mc:
+        print(
+            f"⚠️  マルチカムクリップ(mc-clip)が {mc}箇所あります。\n"
+            "    このツールはマルチカムの採用区間を正確に算出できません。\n"
+            "    以下の結果には信頼できない区間が含まれます。学習の根拠に使わないでください。"
+        )
     return assets
 
 

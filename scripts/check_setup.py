@@ -42,7 +42,7 @@ def main() -> None:
     print(f"  {platform.system()} {platform.mac_ver()[0]} / {platform.machine()}")
     print(f"  Python {platform.python_version()}")
     if platform.machine() != "arm64":
-        print("  ⚠️  Apple Silicon ではありません。文字起こしのMLX版は使えません")
+        print("  ❌ Apple Silicon (M1以降) 専用です。このMacでは文字起こしが動きません")
 
     print("\n=== 必須 ===")
     required = [
@@ -51,11 +51,9 @@ def main() -> None:
         check("xmllint", cmd_exists("xmllint"), "必須", "macOS標準。無ければ brew install libxml2"),
     ]
 
-    print("\n=== 文字起こし(どちらか) ===")
-    asr = module_exists("mlx_qwen3_asr") or cmd_exists("mlx_qwen3_asr")
-    whisper = cmd_exists("whisper-cli") or module_exists("mlx_whisper")
-    check("mlx-qwen3-asr", asr, "推奨", 'pip install "mlx-qwen3-asr[aligner]"')
-    check("whisper系(代替)", whisper, "任意", "brew install whisper-cpp")
+    print("\n=== 文字起こし ===")
+    asr = cmd_exists("mlx-qwen3-asr") or module_exists("mlx_qwen3_asr")
+    check("mlx-qwen3-asr", asr, "必須", 'pip install "mlx-qwen3-asr[aligner]"')
 
     print("\n=== 映像解析(長尺を漏れなく見る) ===")
     genai_ok = module_exists("google.genai")
@@ -74,22 +72,41 @@ def main() -> None:
     files = [
         ("DTD (v1.13)", ROOT / "samples/v113.dtd"),
         ("生成スクリプト", ROOT / "scripts/gen_fcpxml.py"),
-        ("スタイル定義", ROOT / ".claude/skills/video-edit/references/style-metrics.md"),
+        ("プロファイル雛形", ROOT / "profiles/_template/style-metrics.md"),
     ]
     for label, p in files:
         check(label, p.exists(), "必須", f"{p} がありません")
 
-    print("\n=== スタイル定義の記入状況 ===")
-    for name in ("style-metrics.md", "cut-decisions.md"):
-        p = ROOT / ".claude/skills/video-edit/references" / name
-        if not p.exists():
-            print(f"  ❌ {name:20} ファイルなし")
-            continue
-        text = p.read_text(encoding="utf-8")
-        unfilled = "status: 未記入" in text
-        mark = "⚠️ " if unfilled else "✅"
-        state = "未記入 → /learn-style で埋める" if unfilled else "記入あり"
-        print(f"  {mark} {name:20} {state}")
+    print("\n=== プロファイル ===")
+    prof_dir = ROOT / "profiles"
+    active_file = prof_dir / ".active"
+    active = active_file.read_text(encoding="utf-8").strip() if active_file.exists() else ""
+    names = sorted(
+        d.name for d in prof_dir.iterdir()
+        if d.is_dir() and not d.name.startswith(("_", "."))
+    ) if prof_dir.exists() else []
+
+    if not names:
+        print("  ⚠️  プロファイルがありません")
+        print("       → python3 scripts/profile.py new <名前>")
+        print("       ※ 無くても既定値で編集できます")
+    else:
+        for n in names:
+            states = []
+            for f in ("style-metrics.md", "cut-decisions.md"):
+                fp = prof_dir / n / f
+                if not fp.exists():
+                    states.append("欠落")
+                elif "status: 未記入" in fp.read_text(encoding="utf-8"):
+                    states.append("未記入")
+                else:
+                    states.append("記入あり")
+            mark = "▶" if n == active else " "
+            filled = all(s == "記入あり" for s in states)
+            icon = "✅" if filled else "⚠️ "
+            print(f"  {icon} {mark} {n:18} style:{states[0]} / cut:{states[1]}")
+        if not active:
+            print("       → 選択中なし: python3 scripts/profile.py use <名前>")
 
     print("\n=== 動作確認 ===")
     if all(required[2:]):  # xmllint があれば生成→検証は通せる

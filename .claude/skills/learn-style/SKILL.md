@@ -5,8 +5,30 @@ description: 過去の完成動画から編集のクセを抽出して言語化�
 
 # 編集クセの抽出と言語化
 
-`video-edit` Skill の `references/` を埋めるための作業手順。
+`profiles/<名前>/` を埋めるための作業手順。
 **このSkillは書き込む側、`video-edit` は読む側。**
+
+## どのプロファイルに記録するか先に決める
+
+スタイルは複数登録できる(編集者別、チャンネル別、フォーマット別など)。
+**書き込む前に必ずどれに記録するか確定させる。**
+
+```bash
+python3 scripts/profile.py list          # 一覧
+python3 scripts/profile.py new <名前>     # 新規作成
+python3 scripts/profile.py use <名前>     # 切り替え
+```
+
+- 選択中のものがあれば「〇〇に記録します」と確認する
+- 別人・別テイストの学習なら**新しいプロファイルを作る**。既存に混ぜない
+- 似ているが少し違う場合は `copy` で複製してから差分を書く
+
+```bash
+python3 scripts/profile.py copy 釣り 渓流
+```
+
+**混ぜると壊れる。** ロケ映像のクセと対談のクセを同じファイルに書くと、
+どちらの条件で成り立つ話か分からなくなる。迷ったら分ける。
 
 ## 素材の置き場
 
@@ -40,6 +62,18 @@ ffmpeg -i 素材.mov -vn -ac 1 -ar 16000 /tmp/audio.wav
 本数は5本以上あると数値が安定する。1本でも始められるが、
 その場合は「n=1」と明記し、傾向とは呼ばないこと。
 
+## 2つの入り口
+
+このSkillには2通りの使い方がある。**どちらから始めてもよい。**
+
+| 入り口 | 使う場面 | 手順 |
+|---|---|---|
+| **過去作から** | 過去に編集した動画がある | 下の「手順」に従う |
+| **生成物の手直しから** | 過去作が無い / まず動かしてみたい | `/video-edit` を既定値で回し、出てきたものを手直しして、その差分を記録する(下の「更新モード」) |
+
+過去作が無くても始められる。むしろ手直しの差分のほうが「なぜそうしたか」を
+聞きやすいので、精度が上がりやすい。
+
 ## 絶対の原則
 
 - **推測で埋めない。** 数値が出ても、それが「クセ」かどうかを決めるのは本人。
@@ -57,7 +91,7 @@ ffmpeg -i 素材.mov -vn -ac 1 -ar 16000 /tmp/audio.wav
 ### 1. 完成プロジェクトからメタデータを取る
 
 ```bash
-python3 scripts/analyze_style.py 過去作/*.fcpxml
+python3 scripts/analyze_style.py learn/<案件名>/*.fcpxml
 # CapCutなら
 python3 scripts/analyze_style.py ~/Movies/CapCut/User\ Data/Projects/com.lveditor.draft/*/draft_info.json
 ```
@@ -112,8 +146,13 @@ ffmpeg -ss <秒> -i <素材> -frames:v 1 -q:v 3 /tmp/frame_<秒>.jpg
 
 | 内容 | 書き込み先 |
 |---|---|
-| 見た目の数値(カット尺、フォント、色、表示時間) | `video-edit/references/style-metrics.md` |
-| 取捨選択の判断(何を切るか、間の扱い、構成) | `video-edit/references/cut-decisions.md` |
+| 見た目の数値(カット尺、フォント、色、表示時間) | `profiles/<名前>/style-metrics.md` |
+| 取捨選択の判断(何を切るか、間の扱い、構成) | `profiles/<名前>/cut-decisions.md` |
+| **生成器が使う値**(フォント、サイズ、色、telop_policy) | `profiles/<名前>/style.json` |
+
+**style.json の更新を忘れない。** md は人間と Claude が読む記録、
+JSON は `gen_fcpxml.py` が実際に使う値。**md だけ更新しても生成物に反映されない。**
+色・フォント・サイズを確定させたら、必ず style.json にも書くこと。
 
 書式は各ファイルの雛形に従う。**数値だけでなく「なぜその値なのか」を必ず添える。**
 
